@@ -1,4 +1,5 @@
 import crypto from 'node:crypto';
+import { deleteExpiredE2EESessions, loadE2EESession, saveE2EESession } from './db.ts';
 
 const HKDF_INFO = Buffer.from('masjid-wifi-e2ee-v1', 'utf8');
 const SESSION_TTL_MS = 15 * 60 * 1000;
@@ -25,6 +26,7 @@ function pruneExpiredSessions(): void {
       e2eeSessions.delete(id);
     }
   }
+  deleteExpiredE2EESessions(now);
 }
 
 export function createE2EESession(clientPublicKeyBase64: string): {
@@ -68,6 +70,13 @@ export function createE2EESession(clientPublicKeyBase64: string): {
     createdAt: now,
     expiresAt,
   });
+  saveE2EESession({
+    id: sessionId,
+    aesKeyB64: aesKey.toString('base64'),
+    fingerprint,
+    createdAt: now,
+    expiresAt,
+  });
 
   return {
     sessionId,
@@ -80,7 +89,20 @@ export function createE2EESession(clientPublicKeyBase64: string): {
 
 export function getE2EESession(sessionId: string): E2EESession | null {
   pruneExpiredSessions();
-  const session = e2eeSessions.get(sessionId);
+  let session = e2eeSessions.get(sessionId);
+  if (!session) {
+    const dbRow = loadE2EESession(sessionId);
+    if (dbRow && dbRow.expires_at > Date.now()) {
+      session = {
+        id: dbRow.id,
+        aesKey: Buffer.from(dbRow.aes_key_b64, 'base64'),
+        fingerprint: dbRow.fingerprint,
+        createdAt: dbRow.created_at,
+        expiresAt: dbRow.expires_at,
+      };
+      e2eeSessions.set(sessionId, session);
+    }
+  }
   if (!session || session.expiresAt <= Date.now()) {
     e2eeSessions.delete(sessionId);
     return null;

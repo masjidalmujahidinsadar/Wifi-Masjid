@@ -144,6 +144,14 @@ db.exec(`
     bandwidth_mb REAL NOT NULL,
     created_at TEXT NOT NULL
   );
+
+  CREATE TABLE IF NOT EXISTS e2ee_sessions (
+    id TEXT PRIMARY KEY,
+    aes_key_b64 TEXT NOT NULL,
+    fingerprint TEXT NOT NULL,
+    created_at INTEGER NOT NULL,
+    expires_at INTEGER NOT NULL
+  );
 `);
 
 export interface PortalSettings {
@@ -1102,4 +1110,42 @@ export function getDashboardStats(): {
     activeSessionsCount: activeSessions.cnt,
     disconnectedLimitCount: disconnectedLimit.cnt,
   };
+}
+
+export function saveE2EESession(session: {
+  id: string;
+  aesKeyB64: string;
+  fingerprint: string;
+  createdAt: number;
+  expiresAt: number;
+}): void {
+  db.prepare(`
+    INSERT OR REPLACE INTO e2ee_sessions (id, aes_key_b64, fingerprint, created_at, expires_at)
+    VALUES (?, ?, ?, ?, ?)
+  `).run(session.id, session.aesKeyB64, session.fingerprint, session.createdAt, session.expiresAt);
+}
+
+export function loadE2EESession(id: string): {
+  id: string;
+  aes_key_b64: string;
+  fingerprint: string;
+  created_at: number;
+  expires_at: number;
+} | null {
+  const row = db
+    .prepare('SELECT id, aes_key_b64, fingerprint, created_at, expires_at FROM e2ee_sessions WHERE id = ?')
+    .get(id) as
+    | {
+        id: string;
+        aes_key_b64: string;
+        fingerprint: string;
+        created_at: number;
+        expires_at: number;
+      }
+    | undefined;
+  return row ?? null;
+}
+
+export function deleteExpiredE2EESessions(nowMs: number): void {
+  db.prepare('DELETE FROM e2ee_sessions WHERE expires_at <= ?').run(nowMs);
 }

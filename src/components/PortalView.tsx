@@ -83,8 +83,12 @@ export function PortalView({
       const session = await initE2EESession();
       setE2eeSession(session);
       return session;
-    } catch {
-      setE2eeError('Saluran enkripsi end-to-end gagal diinisialisasi. Muat ulang sesi.');
+    } catch (err) {
+      const msg =
+        err instanceof Error && err.message
+          ? err.message
+          : 'Saluran enkripsi end-to-end gagal diinisialisasi. Muat ulang sesi.';
+      setE2eeError(msg);
       return null;
     } finally {
       setIsInitializingE2ee(false);
@@ -94,6 +98,12 @@ export function PortalView({
   useEffect(() => {
     void establishE2ee();
   }, []);
+
+  useEffect(() => {
+    if (activeSection === 'wifi' && !e2eeSession && !isInitializingE2ee) {
+      void establishE2ee();
+    }
+  }, [activeSection, e2eeSession, isInitializingE2ee]);
 
   useEffect(() => {
     if (!verifyResult?.verified || !verifyResult.wifiQrString) {
@@ -227,7 +237,6 @@ export function PortalView({
         activeSession = await establishE2ee();
       }
       if (!activeSession) {
-        setFormError('Gagal menyiapkan sesi enkripsi end-to-end. Silakan coba lagi.');
         return;
       }
 
