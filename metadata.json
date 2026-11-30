@@ -1,0 +1,6 @@
+{
+  "name": "Portal WiFi Majelis & Masjid Al-Mujahidin",
+  "description": "Portal akses WiFi masjid otomatis berbasis verifikasi subscribe YouTube Data API secara real-time, dilengkapi enkripsi end-to-end, log perangkat, dan dashboard admin.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
