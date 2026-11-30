@@ -2,7 +2,7 @@
 
 @theme {
   --font-display: "Plus Jakarta Sans", system-ui, sans-serif;
-  --font-sans: "DM Sans", system-ui, sans-serif;
+  --font-sans: "Plus Jakarta Sans", system-ui, sans-serif;
   --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, monospace;
 }
 
@@ -36,4 +36,10 @@
   .tabular-nums {
     font-variant-numeric: tabular-nums;
   }
+}
+
+.bg-islamic-pattern {
+  background-color: #fafbf9;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='80' height='80' viewBox='0 0 80 80'%3E%3Cg fill='none' stroke='%23047857' stroke-opacity='0.065' stroke-width='0.9'%3E%3Cpolygon points='40,18 62,40 40,62 18,40'/%3E%3Crect x='24.44' y='24.44' width='31.12' height='31.12'/%3E%3Cline x1='40' y1='0' x2='40' y2='18'/%3E%3Cline x1='40' y1='62' x2='40' y2='80'/%3E%3Cline x1='0' y1='40' x2='18' y2='40'/%3E%3Cline x1='62' y1='40' x2='80' y2='40'/%3E%3Cpath d='M0 22 L22 0 M58 0 L80 22 M0 58 L22 80 M58 80 L80 58'/%3E%3Cpath d='M0 15.56 H15.56 V0 M80 15.56 H64.44 V0 M0 64.44 H15.56 V80 M80 64.44 H64.44 V80'/%3E%3C/g%3E%3C/svg%3E");
+  background-size: 80px 80px;
 }

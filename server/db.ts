@@ -819,6 +819,47 @@ export function listDeviceLogs(limit = 100): DeviceLogRow[] {
     .all(limit) as DeviceLogRow[];
 }
 
+export function deleteDeviceLogById(id: number): boolean {
+  const info = db.prepare('DELETE FROM device_logs WHERE id = ?').run(id);
+  return info.changes > 0;
+}
+
+export function deleteUserDeviceData(deviceId: string): {
+  logsDeleted: number;
+  sessionsDeleted: number;
+  blocksDeleted: number;
+  alertsDeleted: number;
+} {
+  const runTx = db.transaction((targetDeviceId: string) => {
+    const logsDeleted = db
+      .prepare('DELETE FROM device_logs WHERE device_id = ?')
+      .run(targetDeviceId).changes;
+    const sessionsDeleted = db
+      .prepare('DELETE FROM wifi_sessions WHERE device_id = ?')
+      .run(targetDeviceId).changes;
+    const blocksDeleted = db
+      .prepare('DELETE FROM blocked_devices WHERE device_id = ?')
+      .run(targetDeviceId).changes;
+    const alertsDeleted = db
+      .prepare('DELETE FROM security_alerts WHERE device_id = ?')
+      .run(targetDeviceId).changes;
+    return { logsDeleted, sessionsDeleted, blocksDeleted, alertsDeleted };
+  });
+  return runTx(deviceId);
+}
+
+export function clearAllUserDeviceData(): {
+  logsDeleted: number;
+  sessionsDeleted: number;
+} {
+  const runTx = db.transaction(() => {
+    const logsDeleted = db.prepare('DELETE FROM device_logs').run().changes;
+    const sessionsDeleted = db.prepare('DELETE FROM wifi_sessions').run().changes;
+    return { logsDeleted, sessionsDeleted };
+  });
+  return runTx();
+}
+
 export function insertSecurityAlert(alert: {
   alertType: string;
   severity: 'high' | 'medium' | 'low';

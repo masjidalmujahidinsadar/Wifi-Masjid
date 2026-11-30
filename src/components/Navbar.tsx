@@ -1,3 +1,5 @@
+import { Lock } from 'lucide-react';
+
 export type PortalSection = 'home' | 'wifi' | 'activities' | 'donation';
 
 interface NavbarProps {
@@ -27,21 +29,28 @@ export function Navbar({
   return (
     <>
       <header className="sticky top-0 z-30 shrink-0 bg-[#FAFBF9]/95 backdrop-blur-sm border-b border-emerald-950/10">
-        <div className="max-w-6xl mx-auto px-3.5 sm:px-6 h-12 sm:h-16 flex items-center justify-between gap-3 sm:gap-8">
+        <div className="max-w-6xl mx-auto px-3.5 sm:px-6 h-14 sm:h-16 flex items-center justify-between gap-3 sm:gap-8">
           <button
             type="button"
             onClick={() => onSelectPortalSection('home')}
-            className="flex items-center gap-2 sm:gap-2.5 text-left font-display text-sm sm:text-lg font-bold tracking-tight text-[#0F1F1A] whitespace-nowrap truncate max-w-[205px] sm:max-w-none shrink-0 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#047857] rounded-sm"
+            className="flex items-center gap-2 sm:gap-2.5 text-left min-w-0 flex-1 md:flex-none cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#047857] rounded-sm"
           >
             {logoUrl ? (
               <img
                 src={logoUrl}
                 alt={`Logo ${masjidName}`}
                 referrerPolicy="no-referrer"
-                className="w-7 h-7 sm:w-9 sm:h-9 rounded-full object-cover shrink-0 bg-white border border-emerald-950/10"
+                className="w-8 h-8 sm:w-10 sm:h-10 rounded-full object-cover shrink-0 bg-white border border-emerald-950/10"
               />
             ) : null}
-            <span className="truncate">{masjidName}</span>
+            <span className="flex flex-col min-w-0">
+              <span className="font-display text-sm sm:text-base lg:text-lg font-bold tracking-tight text-[#0F1F1A] leading-tight truncate">
+                {masjidName}
+              </span>
+              <span className="text-[10px] sm:text-[11px] font-normal text-[#4A5D55] leading-tight truncate mt-0.5">
+                Jl. Sadar Raya RT 03/02 Ciganjur, Jakarta Selatan
+              </span>
+            </span>
           </button>
 
           <nav
@@ -72,9 +81,12 @@ export function Navbar({
               <button
                 type="button"
                 onClick={() => onNavigateView('admin')}
-                className="px-3 sm:px-4 py-1.5 sm:py-2 min-h-[36px] sm:min-h-[40px] text-xs sm:text-sm font-medium text-white bg-[#047857] hover:bg-[#065F46] rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:ring-[#047857]"
+                aria-label="Akses Panel Admin"
+                title="Panel Admin"
+                className="inline-flex items-center justify-end gap-1.5 px-2.5 py-1.5 min-w-[48px] sm:min-w-[78px] min-h-[36px] sm:min-h-[40px] text-xs font-medium text-[#4A5D55] hover:text-[#0F1F1A] hover:bg-[#F2F5F3] border border-transparent hover:border-emerald-950/15 rounded-lg opacity-0 hover:opacity-100 focus-visible:opacity-100 active:opacity-100 transition-opacity duration-200 whitespace-nowrap shrink-0 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-offset-2 focus-visible:ring-[#047857]"
               >
-                Panel Admin
+                <Lock className="w-3.5 h-3.5 text-[#047857]" aria-hidden="true" />
+                <span>Admin</span>
               </button>
             ) : (
               <button

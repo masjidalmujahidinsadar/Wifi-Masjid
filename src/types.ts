@@ -49,6 +49,7 @@ export interface VerifySubscribeResponse {
   verified: boolean;
   outcome:
     | 'verified'
+    | 'invalid_email'
     | 'not_subscribed'
     | 'subscriptions_private'
     | 'channel_not_found'
@@ -58,7 +59,7 @@ export interface VerifySubscribeResponse {
     | 'rate_limited'
     | 'suspicious';
   message: string;
-  verificationMethod?: 'youtube_api_key' | 'demo_sandbox';
+  verificationMethod?: 'email_verification' | 'youtube_api_key' | 'demo_sandbox';
   userChannelTitle?: string | null;
   ssid?: string;
   wifiPassword?: string;

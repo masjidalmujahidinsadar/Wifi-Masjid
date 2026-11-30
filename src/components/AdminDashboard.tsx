@@ -60,6 +60,8 @@ export function AdminDashboard({ token, onLogout, onSettingsUpdated }: AdminDash
   const [actSpeaker, setActSpeaker] = useState<string>('');
   const [actDescription, setActDescription] = useState<string>('');
   const [isAddingActivity, setIsAddingActivity] = useState<boolean>(false);
+  const [confirmDeleteUserId, setConfirmDeleteUserId] = useState<string | null>(null);
+  const [confirmClearAllUsers, setConfirmClearAllUsers] = useState<boolean>(false);
 
   const showToast = (msg: string) => {
     setActionToast(msg);
@@ -211,6 +213,41 @@ export function AdminDashboard({ token, onLogout, onSettingsUpdated }: AdminDash
     });
     if (res.ok) {
       showToast(`Kuota & waktu WiFi perangkat ${deviceName} berhasil direset.`);
+      await fetchDashboard(true);
+    }
+  };
+
+  const handleDeleteLog = async (id: number, deviceName: string) => {
+    const res = await fetch(`/api/admin/logs/${id}`, {
+      method: 'DELETE',
+      headers: { Authorization: `Bearer ${token}` },
+    });
+    if (res.ok) {
+      showToast(`Catatan log perangkat ${deviceName} berhasil dihapus.`);
+      await fetchDashboard(true);
+    }
+  };
+
+  const handleDeleteUser = async (deviceId: string, deviceName: string) => {
+    const res = await fetch(`/api/admin/users/${encodeURIComponent(deviceId)}`, {
+      method: 'DELETE',
+      headers: { Authorization: `Bearer ${token}` },
+    });
+    if (res.ok) {
+      setConfirmDeleteUserId(null);
+      showToast(`Seluruh data user ${deviceName} (${deviceId}) berhasil dihapus.`);
+      await fetchDashboard(true);
+    }
+  };
+
+  const handleClearAllUserData = async () => {
+    const res = await fetch('/api/admin/users/clear-history', {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${token}` },
+    });
+    if (res.ok) {
+      setConfirmClearAllUsers(false);
+      showToast('Seluruh riwayat sesi dan log user berhasil dihapus.');
       await fetchDashboard(true);
     }
   };
@@ -644,7 +681,7 @@ export function AdminDashboard({ token, onLogout, onSettingsUpdated }: AdminDash
                     <p className="font-display text-xl sm:text-2xl font-bold text-[#0F1F1A] tabular-nums">
                       {data.stats.totalGrantedCount}
                     </p>
-                    <p className="text-[11px] sm:text-xs text-[#4A5D55] mt-1">Tervalidasi Subscribe YT</p>
+                    <p className="text-[11px] sm:text-xs text-[#4A5D55] mt-1">Tervalidasi Email</p>
                   </div>
 
                   <div className="bg-white border border-emerald-950/10 rounded-xl p-3.5 sm:p-5">
@@ -778,12 +815,12 @@ export function AdminDashboard({ token, onLogout, onSettingsUpdated }: AdminDash
                                 </span>
                               </div>
 
-                              <div>
+                              <div className="flex items-center gap-2">
                                 {isBlocked ? (
                                   <button
                                     type="button"
                                     onClick={() => void handleUnblockDevice(log.device_id)}
-                                    className="w-full min-h-[40px] px-3 py-1.5 text-xs font-medium text-[#047857] border border-[#047857]/30 hover:bg-[#F2F5F3] rounded-md cursor-pointer"
+                                    className="flex-1 min-h-[40px] px-3 py-1.5 text-xs font-medium text-[#047857] border border-[#047857]/30 hover:bg-[#F2F5F3] rounded-md cursor-pointer"
                                   >
                                     Cabut Blokir
                                   </button>
@@ -797,11 +834,19 @@ export function AdminDashboard({ token, onLogout, onSettingsUpdated }: AdminDash
                                         deviceName: log.device_name,
                                       })
                                     }
-                                    className="w-full min-h-[40px] px-3 py-1.5 text-xs font-medium text-red-700 border border-red-200 hover:bg-red-50 rounded-md cursor-pointer"
+                                    className="flex-1 min-h-[40px] px-3 py-1.5 text-xs font-medium text-red-700 border border-red-200 hover:bg-red-50 rounded-md cursor-pointer"
                                   >
                                     Blokir Perangkat
                                   </button>
                                 )}
+                                <button
+                                  type="button"
+                                  onClick={() => void handleDeleteLog(log.id, log.device_name)}
+                                  className="inline-flex items-center justify-center gap-1 min-h-[40px] px-3 py-1.5 text-xs font-medium text-[#4A5D55] border border-emerald-950/15 hover:bg-red-50 hover:text-red-700 hover:border-red-200 rounded-md cursor-pointer"
+                                >
+                                  <Trash2 className="w-3.5 h-3.5" aria-hidden="true" />
+                                  <span>Hapus</span>
+                                </button>
                               </div>
                             </div>
                           );
@@ -815,7 +860,7 @@ export function AdminDashboard({ token, onLogout, onSettingsUpdated }: AdminDash
                             <tr className="border-b border-emerald-950/10 text-xs text-[#4A5D55] bg-[#FAFBF9]">
                               <th className="py-2.5 px-4 font-medium">Waktu</th>
                               <th className="py-2.5 px-4 font-medium">Perangkat</th>
-                              <th className="py-2.5 px-4 font-medium">Kanal YouTube</th>
+                              <th className="py-2.5 px-4 font-medium">Email Jamaah</th>
                               <th className="py-2.5 px-4 font-medium">Status</th>
                               <th className="py-2.5 px-4 font-medium text-right">Aksi</th>
                             </tr>
@@ -861,29 +906,40 @@ export function AdminDashboard({ token, onLogout, onSettingsUpdated }: AdminDash
                                     </span>
                                   </td>
                                   <td className="py-2.5 px-4 text-right whitespace-nowrap">
-                                    {isBlocked ? (
+                                    <div className="inline-flex items-center justify-end gap-1.5">
+                                      {isBlocked ? (
+                                        <button
+                                          type="button"
+                                          onClick={() => void handleUnblockDevice(log.device_id)}
+                                          className="px-2.5 py-1 text-xs font-medium text-[#047857] border border-[#047857]/30 hover:bg-[#F2F5F3] rounded-md cursor-pointer"
+                                        >
+                                          Cabut Blokir
+                                        </button>
+                                      ) : (
+                                        <button
+                                          type="button"
+                                          onClick={() =>
+                                            void handleBlockDevice({
+                                              deviceId: log.device_id,
+                                              ipAddress: log.ip_address,
+                                              deviceName: log.device_name,
+                                            })
+                                          }
+                                          className="px-2.5 py-1 text-xs font-medium text-red-700 border border-red-200 hover:bg-red-50 rounded-md cursor-pointer"
+                                        >
+                                          Blokir
+                                        </button>
+                                      )}
                                       <button
                                         type="button"
-                                        onClick={() => void handleUnblockDevice(log.device_id)}
-                                        className="px-2.5 py-1 text-xs font-medium text-[#047857] border border-[#047857]/30 hover:bg-[#F2F5F3] rounded-md cursor-pointer"
+                                        onClick={() => void handleDeleteLog(log.id, log.device_name)}
+                                        title="Hapus log perangkat ini"
+                                        className="inline-flex items-center gap-1 px-2 py-1 text-xs font-medium text-[#4A5D55] border border-emerald-950/15 hover:bg-red-50 hover:text-red-700 hover:border-red-200 rounded-md cursor-pointer"
                                       >
-                                        Cabut Blokir
+                                        <Trash2 className="w-3.5 h-3.5" aria-hidden="true" />
+                                        <span>Hapus</span>
                                       </button>
-                                    ) : (
-                                      <button
-                                        type="button"
-                                        onClick={() =>
-                                          void handleBlockDevice({
-                                            deviceId: log.device_id,
-                                            ipAddress: log.ip_address,
-                                            deviceName: log.device_name,
-                                          })
-                                        }
-                                        className="px-2.5 py-1 text-xs font-medium text-red-700 border border-red-200 hover:bg-red-50 rounded-md cursor-pointer"
-                                      >
-                                        Blokir
-                                      </button>
-                                    )}
+                                    </div>
                                   </td>
                                 </tr>
                               );
@@ -926,7 +982,7 @@ export function AdminDashboard({ token, onLogout, onSettingsUpdated }: AdminDash
 
                   {data.sessions.length === 0 ? (
                     <p className="py-5 text-center text-xs text-[#4A5D55] border-t border-emerald-950/10">
-                      Belum ada sesi WiFi user yang aktif. Sesi tercatat otomatis setelah jamaah memverifikasi YouTube.
+                      Belum ada sesi WiFi user yang aktif. Sesi tercatat otomatis setelah jamaah memverifikasi email.
                     </p>
                   ) : (
                     <div className="divide-y divide-emerald-950/10 border-t border-emerald-950/10">
@@ -1025,14 +1081,14 @@ export function AdminDashboard({ token, onLogout, onSettingsUpdated }: AdminDash
                               ) : null}
                             </div>
 
-                            <div className="flex items-center gap-2 shrink-0">
+                            <div className="flex flex-wrap items-center gap-2 shrink-0">
                               {sess.status === 'active' ? (
                                 <button
                                   type="button"
                                   onClick={() =>
                                     void handleDisconnectSession(sess.device_id, sess.device_name)
                                   }
-                                  className="inline-flex items-center justify-center gap-1.5 px-3 py-2 min-h-[40px] w-full md:w-auto text-xs font-medium text-red-700 bg-red-50 border border-red-200 hover:bg-red-100 rounded-lg transition-colors whitespace-nowrap cursor-pointer"
+                                  className="inline-flex items-center justify-center gap-1.5 px-3 py-2 min-h-[40px] flex-1 md:flex-none text-xs font-medium text-red-700 bg-red-50 border border-red-200 hover:bg-red-100 rounded-lg transition-colors whitespace-nowrap cursor-pointer"
                                 >
                                   <WifiOff className="w-3.5 h-3.5" aria-hidden="true" />
                                   <span>Putus Jaringan</span>
@@ -1043,10 +1099,40 @@ export function AdminDashboard({ token, onLogout, onSettingsUpdated }: AdminDash
                                   onClick={() =>
                                     void handleResetSession(sess.device_id, sess.device_name)
                                   }
-                                  className="inline-flex items-center justify-center gap-1.5 px-3 py-2 min-h-[40px] w-full md:w-auto text-xs font-medium text-[#047857] bg-[#F2F5F3] border border-[#047857]/25 hover:bg-emerald-950/10 rounded-lg transition-colors whitespace-nowrap cursor-pointer"
+                                  className="inline-flex items-center justify-center gap-1.5 px-3 py-2 min-h-[40px] flex-1 md:flex-none text-xs font-medium text-[#047857] bg-[#F2F5F3] border border-[#047857]/25 hover:bg-emerald-950/10 rounded-lg transition-colors whitespace-nowrap cursor-pointer"
                                 >
                                   <RotateCcw className="w-3.5 h-3.5" aria-hidden="true" />
                                   <span>Reset Kuota &amp; Izinkan</span>
+                                </button>
+                              )}
+
+                              {confirmDeleteUserId === sess.device_id ? (
+                                <div className="inline-flex items-center gap-1.5">
+                                  <button
+                                    type="button"
+                                    onClick={() =>
+                                      void handleDeleteUser(sess.device_id, sess.device_name)
+                                    }
+                                    className="inline-flex items-center justify-center gap-1 px-3 py-2 min-h-[40px] text-xs font-medium text-white bg-red-700 hover:bg-red-800 rounded-lg transition-colors whitespace-nowrap cursor-pointer"
+                                  >
+                                    <span>Yakin Hapus</span>
+                                  </button>
+                                  <button
+                                    type="button"
+                                    onClick={() => setConfirmDeleteUserId(null)}
+                                    className="inline-flex items-center justify-center px-2.5 py-2 min-h-[40px] text-xs font-medium text-[#4A5D55] bg-white border border-emerald-950/15 hover:bg-[#F2F5F3] rounded-lg transition-colors whitespace-nowrap cursor-pointer"
+                                  >
+                                    Batal
+                                  </button>
+                                </div>
+                              ) : (
+                                <button
+                                  type="button"
+                                  onClick={() => setConfirmDeleteUserId(sess.device_id)}
+                                  className="inline-flex items-center justify-center gap-1.5 px-3 py-2 min-h-[40px] text-xs font-medium text-[#4A5D55] bg-white border border-emerald-950/15 hover:bg-red-50 hover:text-red-700 hover:border-red-200 rounded-lg transition-colors whitespace-nowrap cursor-pointer"
+                                >
+                                  <Trash2 className="w-3.5 h-3.5" aria-hidden="true" />
+                                  <span>Hapus Data</span>
                                 </button>
                               )}
                             </div>
@@ -1169,18 +1255,50 @@ export function AdminDashboard({ token, onLogout, onSettingsUpdated }: AdminDash
                       ))}
                     </div>
 
-                    <div className="relative w-full md:w-64">
-                      <Search
-                        className="w-4 h-4 text-[#4A5D55] absolute left-3 top-1/2 -translate-y-1/2"
-                        aria-hidden="true"
-                      />
-                      <input
-                        type="search"
-                        value={searchQuery}
-                        onChange={(e) => setSearchQuery(e.target.value)}
-                        placeholder="Cari perangkat, IP, atau kanal..."
-                        className="w-full pl-9 pr-3 py-2.5 min-h-[44px] text-base sm:text-xs bg-[#FAFBF9] border border-emerald-950/15 rounded-lg focus:outline-none focus:ring-2 focus:ring-[#047857]"
-                      />
+                    <div className="flex flex-col sm:flex-row sm:items-center gap-2 w-full md:w-auto">
+                      <div className="relative w-full md:w-64">
+                        <Search
+                          className="w-4 h-4 text-[#4A5D55] absolute left-3 top-1/2 -translate-y-1/2"
+                          aria-hidden="true"
+                        />
+                        <input
+                          type="search"
+                          value={searchQuery}
+                          onChange={(e) => setSearchQuery(e.target.value)}
+                          placeholder="Cari perangkat, IP, atau email..."
+                          className="w-full pl-9 pr-3 py-2.5 min-h-[44px] text-base sm:text-xs bg-[#FAFBF9] border border-emerald-950/15 rounded-lg focus:outline-none focus:ring-2 focus:ring-[#047857]"
+                        />
+                      </div>
+
+                      {data.logs.length > 0 || data.sessions.length > 0 ? (
+                        confirmClearAllUsers ? (
+                          <div className="flex items-center gap-1.5 shrink-0">
+                            <button
+                              type="button"
+                              onClick={() => void handleClearAllUserData()}
+                              className="px-3 py-2 min-h-[44px] text-xs font-medium text-white bg-red-700 hover:bg-red-800 rounded-lg whitespace-nowrap cursor-pointer"
+                            >
+                              Konfirmasi Hapus Semua
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => setConfirmClearAllUsers(false)}
+                              className="px-3 py-2 min-h-[44px] text-xs font-medium text-[#4A5D55] bg-white border border-emerald-950/15 hover:bg-[#F2F5F3] rounded-lg whitespace-nowrap cursor-pointer"
+                            >
+                              Batal
+                            </button>
+                          </div>
+                        ) : (
+                          <button
+                            type="button"
+                            onClick={() => setConfirmClearAllUsers(true)}
+                            className="inline-flex items-center justify-center gap-1.5 px-3 py-2 min-h-[44px] text-xs font-medium text-red-700 bg-white border border-red-200 hover:bg-red-50 rounded-lg whitespace-nowrap shrink-0 cursor-pointer"
+                          >
+                            <Trash2 className="w-3.5 h-3.5" aria-hidden="true" />
+                            <span>Hapus Semua Data</span>
+                          </button>
+                        )
+                      ) : null}
                     </div>
                   </div>
 
@@ -1246,12 +1364,12 @@ export function AdminDashboard({ token, onLogout, onSettingsUpdated }: AdminDash
                                 </span>
                               </div>
 
-                              <div>
+                              <div className="flex items-center gap-2">
                                 {isBlocked ? (
                                   <button
                                     type="button"
                                     onClick={() => void handleUnblockDevice(log.device_id)}
-                                    className="w-full min-h-[40px] px-3 py-1.5 text-xs font-medium text-[#047857] border border-[#047857]/30 hover:bg-[#F2F5F3] rounded-md cursor-pointer"
+                                    className="flex-1 min-h-[40px] px-3 py-1.5 text-xs font-medium text-[#047857] border border-[#047857]/30 hover:bg-[#F2F5F3] rounded-md cursor-pointer"
                                   >
                                     Buka Blokir
                                   </button>
@@ -1265,11 +1383,19 @@ export function AdminDashboard({ token, onLogout, onSettingsUpdated }: AdminDash
                                         deviceName: log.device_name,
                                       })
                                     }
-                                    className="w-full min-h-[40px] px-3 py-1.5 text-xs font-medium text-red-700 border border-red-200 hover:bg-red-50 rounded-md cursor-pointer"
+                                    className="flex-1 min-h-[40px] px-3 py-1.5 text-xs font-medium text-red-700 border border-red-200 hover:bg-red-50 rounded-md cursor-pointer"
                                   >
                                     Blokir Perangkat
                                   </button>
                                 )}
+                                <button
+                                  type="button"
+                                  onClick={() => void handleDeleteLog(log.id, log.device_name)}
+                                  className="inline-flex items-center justify-center gap-1 min-h-[40px] px-3 py-1.5 text-xs font-medium text-[#4A5D55] border border-emerald-950/15 hover:bg-red-50 hover:text-red-700 hover:border-red-200 rounded-md cursor-pointer"
+                                >
+                                  <Trash2 className="w-3.5 h-3.5" aria-hidden="true" />
+                                  <span>Hapus</span>
+                                </button>
                               </div>
                             </div>
                           );
@@ -1283,7 +1409,7 @@ export function AdminDashboard({ token, onLogout, onSettingsUpdated }: AdminDash
                             <tr className="border-b border-emerald-950/10 text-xs text-[#4A5D55] bg-[#FAFBF9]">
                               <th className="py-2.5 px-4 font-medium">Waktu</th>
                               <th className="py-2.5 px-4 font-medium">Perangkat &amp; IP</th>
-                              <th className="py-2.5 px-4 font-medium">YouTube &amp; Metode</th>
+                              <th className="py-2.5 px-4 font-medium">Email &amp; Metode</th>
                               <th className="py-2.5 px-4 font-medium">E2EE</th>
                               <th className="py-2.5 px-4 font-medium text-right">Trafik</th>
                               <th className="py-2.5 px-4 font-medium">Status</th>
@@ -1343,29 +1469,40 @@ export function AdminDashboard({ token, onLogout, onSettingsUpdated }: AdminDash
                                     </span>
                                   </td>
                                   <td className="py-2.5 px-4 text-right whitespace-nowrap">
-                                    {isBlocked ? (
+                                    <div className="inline-flex items-center justify-end gap-1.5">
+                                      {isBlocked ? (
+                                        <button
+                                          type="button"
+                                          onClick={() => void handleUnblockDevice(log.device_id)}
+                                          className="px-2.5 py-1 text-xs font-medium text-[#047857] border border-[#047857]/30 hover:bg-[#F2F5F3] rounded-md cursor-pointer"
+                                        >
+                                          Buka Blokir
+                                        </button>
+                                      ) : (
+                                        <button
+                                          type="button"
+                                          onClick={() =>
+                                            void handleBlockDevice({
+                                              deviceId: log.device_id,
+                                              ipAddress: log.ip_address,
+                                              deviceName: log.device_name,
+                                            })
+                                          }
+                                          className="px-2.5 py-1 text-xs font-medium text-red-700 border border-red-200 hover:bg-red-50 rounded-md cursor-pointer"
+                                        >
+                                          Blokir
+                                        </button>
+                                      )}
                                       <button
                                         type="button"
-                                        onClick={() => void handleUnblockDevice(log.device_id)}
-                                        className="px-2.5 py-1 text-xs font-medium text-[#047857] border border-[#047857]/30 hover:bg-[#F2F5F3] rounded-md cursor-pointer"
+                                        onClick={() => void handleDeleteLog(log.id, log.device_name)}
+                                        title="Hapus catatan log ini"
+                                        className="inline-flex items-center gap-1 px-2 py-1 text-xs font-medium text-[#4A5D55] border border-emerald-950/15 hover:bg-red-50 hover:text-red-700 hover:border-red-200 rounded-md cursor-pointer"
                                       >
-                                        Buka Blokir
+                                        <Trash2 className="w-3.5 h-3.5" aria-hidden="true" />
+                                        <span>Hapus</span>
                                       </button>
-                                    ) : (
-                                      <button
-                                        type="button"
-                                        onClick={() =>
-                                          void handleBlockDevice({
-                                            deviceId: log.device_id,
-                                            ipAddress: log.ip_address,
-                                            deviceName: log.device_name,
-                                          })
-                                        }
-                                        className="px-2.5 py-1 text-xs font-medium text-red-700 border border-red-200 hover:bg-red-50 rounded-md cursor-pointer"
-                                      >
-                                        Blokir
-                                      </button>
-                                    )}
+                                    </div>
                                   </td>
                                 </tr>
                               );
@@ -1501,29 +1638,10 @@ export function AdminDashboard({ token, onLogout, onSettingsUpdated }: AdminDash
                   Perubahan pada halaman ini langsung berlaku pada halaman utama portal jamaah dan respons enkripsi E2EE.
                 </p>
 
-                <div
-                  className={`mb-6 p-4 rounded-lg border text-xs sm:text-sm ${
-                    data.youtubeApiStatus?.fetchedFromApi
-                      ? 'bg-[#F2F5F3] border-[#047857]/25 text-[#0F1F1A]'
-                      : 'bg-amber-50 border-amber-200 text-amber-950'
-                  }`}
-                >
-                  {data.youtubeApiStatus?.fetchedFromApi ? (
-                    <span>
-                      <strong>Status YouTube API:</strong> <span className="font-mono">YOUTUBE_API_KEY</span> aktif dan terhubung ke YouTube Data API v3. Verifikasi langganan berjalan real-time.
-                    </span>
-                  ) : data.apiConfigured ? (
-                    <span>
-                      <strong>Status YouTube API Perlu Perhatian:</strong>{' '}
-                      {data.youtubeApiStatus?.apiStatusMessage ||
-                        'YOUTUBE_API_KEY terdeteksi namun gagal mengakses YouTube Data API v3.'}{' '}
-                      Jika Anda mengaktifkan Mode Simulasi Lokal di bawah, portal tetap dapat diuji sembari memperbaiki API Key di Secrets.
-                    </span>
-                  ) : (
-                    <span>
-                      <strong>Status YouTube API:</strong> <span className="font-mono">YOUTUBE_API_KEY</span> belum diatur di environment Secrets server. Tambahkan <span className="font-mono">YOUTUBE_API_KEY</span> pada menu Settings → Secrets untuk verifikasi langsung ke Google YouTube API v3.
-                    </span>
-                  )}
+                <div className="mb-6 p-4 rounded-lg border bg-[#F2F5F3] border-[#047857]/25 text-xs sm:text-sm text-[#0F1F1A]">
+                  <span>
+                    <strong>Metode Verifikasi WiFi Aktif:</strong> Verifikasi Email Jamaah + Enkripsi End-to-End (ECDH P-256 + AES-256-GCM). Kanal YouTube di bawah tetap ditampilkan di portal sebagai ajakan dakwah.
+                  </span>
                 </div>
 
                 <form onSubmit={handleSaveSettings} className="space-y-4">

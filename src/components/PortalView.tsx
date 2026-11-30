@@ -49,7 +49,7 @@ export function PortalView({
 }: PortalViewProps) {
   const [deviceId] = useState<string>(() => getOrCreateDeviceId());
   const [deviceName, setDeviceName] = useState<string>(() => detectReadableDeviceName());
-  const [youtubeInput, setYoutubeInput] = useState<string>('');
+  const [emailInput, setEmailInput] = useState<string>('');
   const [hasClickedSubscribe, setHasClickedSubscribe] = useState<boolean>(false);
 
   const [e2eeSession, setE2eeSession] = useState<ClientE2EESession | null>(null);
@@ -100,10 +100,10 @@ export function PortalView({
   }, []);
 
   useEffect(() => {
-    if (activeSection === 'wifi' && !e2eeSession && !isInitializingE2ee) {
+    if (activeSection === 'wifi' && !e2eeSession && !isInitializingE2ee && !e2eeError) {
       void establishE2ee();
     }
-  }, [activeSection, e2eeSession, isInitializingE2ee]);
+  }, [activeSection, e2eeSession, isInitializingE2ee, e2eeError]);
 
   useEffect(() => {
     if (!verifyResult?.verified || !verifyResult.wifiQrString) {
@@ -147,30 +147,34 @@ export function PortalView({
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ deviceId }),
-      }).then(async (res) => {
-        if (res.status === 403) {
-          setVerifyResult(null);
-          setSessionUsage(null);
-          await onRefreshPortal();
-          return;
-        }
-        if (res.ok) {
-          const hb = (await res.json()) as {
-            usedKb?: number;
-            quotaLimitMb?: number;
-            elapsedMinutes?: number;
-            sessionLimitMinutes?: number;
-          };
-          if (typeof hb.usedKb === 'number') {
-            setSessionUsage({
-              usedKb: hb.usedKb,
-              elapsedMinutes: hb.elapsedMinutes ?? 0,
-              quotaLimitMb: hb.quotaLimitMb ?? 0,
-              sessionLimitMinutes: hb.sessionLimitMinutes ?? 0,
-            });
+      })
+        .then(async (res) => {
+          if (res.status === 403) {
+            setVerifyResult(null);
+            setSessionUsage(null);
+            await onRefreshPortal();
+            return;
           }
-        }
-      });
+          if (res.ok) {
+            const hb = (await res.json()) as {
+              usedKb?: number;
+              quotaLimitMb?: number;
+              elapsedMinutes?: number;
+              sessionLimitMinutes?: number;
+            };
+            if (typeof hb.usedKb === 'number') {
+              setSessionUsage({
+                usedKb: hb.usedKb,
+                elapsedMinutes: hb.elapsedMinutes ?? 0,
+                quotaLimitMb: hb.quotaLimitMb ?? 0,
+                sessionLimitMinutes: hb.sessionLimitMinutes ?? 0,
+              });
+            }
+          }
+        })
+        .catch(() => {
+          // Ignore transient heartbeat errors
+        });
     }, 15000);
     return () => window.clearInterval(interval);
   }, [verifyResult, deviceId, onRefreshPortal, portalInfo?.wifiQuotaMb, portalInfo?.wifiSessionMinutes]);
@@ -225,8 +229,9 @@ export function PortalView({
     e.preventDefault();
     setFormError(null);
 
-    if (!youtubeInput.trim()) {
-      setFormError('Masukkan @handle atau tautan kanal YouTube Anda untuk verifikasi API.');
+    const trimmedEmail = emailInput.trim().toLowerCase();
+    if (!trimmedEmail || !/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(trimmedEmail)) {
+      setFormError('Masukkan alamat email yang valid (contoh: nama@gmail.com).');
       return;
     }
 
@@ -243,7 +248,7 @@ export function PortalView({
       const envelope = await encryptPayload(activeSession, {
         deviceId,
         deviceName: deviceName.trim() || detectReadableDeviceName(),
-        youtubeInput: youtubeInput.trim(),
+        email: trimmedEmail,
         confirmedSubscribeClick: hasClickedSubscribe,
       });
 
@@ -270,13 +275,13 @@ export function PortalView({
           await onRefreshPortal();
         }
       } else if (!res.ok) {
-        setFormError(body.error || 'Verifikasi gagal diproses oleh server.');
+        setFormError(body.error || 'Verifikasi email gagal diproses oleh server.');
         if (res.status === 401) {
           await establishE2ee();
         }
       }
     } catch {
-      setFormError('Terjadi kendala koneksi saat memverifikasi langganan YouTube.');
+      setFormError('Terjadi kendala koneksi saat memverifikasi email.');
     } finally {
       setIsVerifying(false);
     }
@@ -301,7 +306,7 @@ export function PortalView({
   };
 
   return (
-    <div className="flex-1 min-h-0 flex flex-col justify-between bg-[#FAFBF9] text-[#0F1F1A]">
+    <div className="flex-1 min-h-0 flex flex-col justify-between bg-islamic-pattern text-[#0F1F1A]">
       <main className="flex-1 min-h-0 overflow-y-auto lg:overflow-visible flex items-start lg:items-center">
         <div className="w-full max-w-6xl mx-auto px-4 sm:px-6 py-3 sm:py-8 lg:py-10">
           {/* 1. HALAMAN UTAMA */}
@@ -364,7 +369,7 @@ export function PortalView({
 
                 <p className="hidden sm:block text-xs sm:text-sm font-medium text-[#4A5D55] tracking-normal mb-4">
                   Portal WiFi Jamaah <span aria-hidden="true">·</span> Enkripsi End-to-End{' '}
-                  <span aria-hidden="true">·</span> Verifikasi YouTube API Real-Time
+                  <span aria-hidden="true">·</span> Verifikasi Email
                 </p>
 
                 <h1
@@ -493,7 +498,7 @@ export function PortalView({
               <div className="flex flex-col md:flex-row md:items-end justify-between gap-1.5 sm:gap-4 pb-3 sm:pb-5 mb-3 sm:mb-6 border-b border-emerald-950/10">
                 <div>
                   <p className="hidden sm:block text-xs font-medium text-[#047857] mb-1">
-                    Validasi Real-Time &amp; Otomatis
+                    Verifikasi Email &amp; Enkripsi End-to-End
                   </p>
                   <h1 className="font-display text-xl sm:text-3xl font-bold tracking-tight text-[#0F1F1A]">
                     Portal WiFi {masjidName}
@@ -554,8 +559,11 @@ export function PortalView({
                           </span>
                         ) : null}
                       </div>
-                      <p className="text-xs sm:text-sm text-[#4A5D55] mb-2.5 sm:mb-3.5">
-                        Subscribe <strong className="text-[#0F1F1A]">{channelName}</strong>, lalu verifikasi di bawah.
+                      <p className="text-xs sm:text-sm text-[#4A5D55] mb-2.5 sm:mb-3.5 leading-relaxed">
+                        Dukung syiar <strong className="text-[#0F1F1A]">{channelName}</strong>.{' '}
+                        <strong className="font-medium text-[#0F1F1A]">
+                          Jamaah wajib subscribe channel karena akan terbaca oleh sistem dan baru akan terbuka passwordnya.
+                        </strong>
                       </p>
                       <a
                         href={channelUrl}
@@ -572,29 +580,25 @@ export function PortalView({
 
                     <form onSubmit={handleVerifySubmit} className="space-y-3 sm:space-y-4">
                       <h2 className="font-display text-sm sm:text-lg font-semibold text-[#0F1F1A]">
-                        02. Verifikasi Subscribe via YouTube API
+                        02. Verifikasi dengan Email
                       </h2>
-
-                      {!portalInfo?.apiConfigured && portalInfo?.sandboxMode ? (
-                        <p className="text-[11px] sm:text-xs text-amber-900 border-b border-amber-200 pb-2 lg:p-3 lg:rounded-lg lg:bg-amber-50 lg:border">
-                          <strong>Mode Simulasi Lokal:</strong> Verifikasi &amp; E2EE berjalan dengan simulasi lokal admin.
-                        </p>
-                      ) : null}
 
                       <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 sm:gap-3.5">
                         <div>
                           <label
-                            htmlFor="youtube-input"
+                            htmlFor="email-input"
                             className="block text-[11px] sm:text-xs font-medium text-[#0F1F1A] mb-1"
                           >
-                            @Handle / Link YouTube Anda
+                            Alamat Email Anda
                           </label>
                           <input
-                            id="youtube-input"
-                            type="text"
-                            value={youtubeInput}
-                            onChange={(e) => setYoutubeInput(e.target.value)}
-                            placeholder="Contoh: @ahmad.jamaah"
+                            id="email-input"
+                            type="email"
+                            inputMode="email"
+                            autoComplete="email"
+                            value={emailInput}
+                            onChange={(e) => setEmailInput(e.target.value)}
+                            placeholder="contoh@gmail.com"
                             className="w-full px-3 py-2 min-h-[42px] text-base sm:text-sm bg-white lg:bg-[#FAFBF9] border border-emerald-950/15 rounded-lg text-[#0F1F1A] placeholder:text-[#4A5D55]/60 focus:outline-none focus:ring-2 focus:ring-[#047857] focus:border-transparent"
                             required
                           />
@@ -645,12 +649,12 @@ export function PortalView({
                         {isVerifying ? (
                           <>
                             <RefreshCw className="w-4 h-4 animate-spin" aria-hidden="true" />
-                            <span>Memverifikasi via API...</span>
+                            <span>Memverifikasi Email...</span>
                           </>
                         ) : (
                           <>
                             <ShieldCheck className="w-4 h-4" aria-hidden="true" />
-                            <span>Verifikasi &amp; Dapatkan Password WiFi</span>
+                            <span>Verifikasi Email &amp; Dapatkan Password WiFi</span>
                           </>
                         )}
                       </button>
@@ -670,7 +674,7 @@ export function PortalView({
                           <div className="flex items-center justify-between gap-2 mb-1">
                             <span className="inline-flex items-center gap-1.5 text-[#047857] font-medium text-xs sm:text-sm">
                               <ShieldCheck className="w-4 h-4 sm:w-5 sm:h-5 shrink-0" aria-hidden="true" />
-                              <span>Subscribe Terverifikasi</span>
+                              <span>Email Terverifikasi</span>
                             </span>
                             <button
                               type="button"
@@ -684,7 +688,7 @@ export function PortalView({
                             Password WiFi Siap Digunakan
                           </h3>
                           <p className="text-[11px] sm:text-xs text-[#4A5D55]">
-                            Akun: {verifyResult.userChannelTitle || youtubeInput} · Log #{verifyResult.logId}
+                            Email: {verifyResult.userChannelTitle || emailInput} · Log #{verifyResult.logId}
                           </p>
                         </div>
 
@@ -782,28 +786,7 @@ export function PortalView({
                           </div>
                         </div>
 
-                        {verifyResult.outcome === 'subscriptions_private' ? (
-                          <div className="pt-2 border-t border-amber-200 text-xs text-[#4A5D55] space-y-1">
-                            <p className="font-semibold text-[#0F1F1A]">
-                              Cara Membuka Privasi Langganan YouTube:
-                            </p>
-                            <p>YouTube → Setelan → Privasi → Matikan &ldquo;Jaga semua langganan saya tetap pribadi&rdquo;.</p>
-                          </div>
-                        ) : null}
-
                         <div className="flex flex-wrap gap-2">
-                          {verifyResult.outcome === 'not_subscribed' ? (
-                            <a
-                              href={channelUrl}
-                              target="_blank"
-                              rel="noopener noreferrer"
-                              className="flex-1 inline-flex items-center justify-center gap-2 px-4 py-2 min-h-[42px] bg-[#047857] hover:bg-[#065F46] text-white text-xs font-medium rounded-lg transition-colors"
-                            >
-                              <Youtube className="w-4 h-4" aria-hidden="true" />
-                              <span>Subscribe Sekarang</span>
-                              <ExternalLink className="w-3.5 h-3.5" aria-hidden="true" />
-                            </a>
-                          ) : null}
                           <button
                             type="button"
                             onClick={() => setVerifyResult(null)}
@@ -823,7 +806,7 @@ export function PortalView({
                             Password Muncul Otomatis di Sini
                           </h3>
                           <p className="text-sm text-[#4A5D55] leading-relaxed">
-                            Setelah Anda subscribe kanal YouTube masjid dan memverifikasi akun Anda di samping, kata sandi WiFi terenkripsi end-to-end dan QR Code langsung ditampilkan di area ini.
+                            Setelah Anda memasukkan alamat email aktif di samping, kata sandi WiFi terenkripsi end-to-end dan QR Code langsung ditampilkan di area ini.
                           </p>
                         </div>
 
@@ -1136,9 +1119,9 @@ export function PortalView({
 
       {/* Compact Single-Line Footer */}
       <footer className="shrink-0 border-t border-emerald-950/10 bg-white">
-        <div className="max-w-6xl mx-auto px-4 sm:px-6 py-2 sm:py-4 flex flex-row items-center justify-between gap-2 text-[11px] sm:text-xs text-[#4A5D55]">
+        <div className="max-w-6xl mx-auto px-3 sm:px-6 py-2 sm:py-4 flex flex-row items-center justify-between gap-2 text-[10px] sm:text-xs text-[#4A5D55]">
           <p className="truncate">
-            {masjidName} <span className="hidden sm:inline">· Portal WiFi Jamaah &amp; Syiar Digital</span>
+            <span className="hidden sm:inline">Portal WiFi Jamaah &amp; Syiar Digital · </span>By Cahaya Pemuda Media
           </p>
           <div className="flex items-center gap-2.5 sm:gap-4 shrink-0">
             <a

@@ -18,7 +18,10 @@ import {
 } from './server/crypto.ts';
 import {
   blockDevice,
+  clearAllUserDeviceData,
+  deleteDeviceLogById,
   deleteMosqueActivity,
+  deleteUserDeviceData,
   disconnectWifiSession,
   findActiveBlock,
   findActiveWifiSessions,
@@ -59,7 +62,6 @@ import {
   clearMasjidChannelCache,
   fetchMasjidChannelStats,
   isYouTubeApiConfigured,
-  verifyYouTubeSubscription,
 } from './server/youtube.ts';
 
 function getClientIp(req: express.Request): string {
@@ -73,6 +75,11 @@ function getClientIp(req: express.Request): string {
 function sanitizeText(value: unknown, maxLen = 160): string {
   if (typeof value !== 'string') return '';
   return value.trim().slice(0, maxLen);
+}
+
+function isValidEmail(email: string): boolean {
+  if (email.length < 5 || email.length > 160) return false;
+  return /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email);
 }
 
 function isSafeHttpUrl(rawUrl: string): boolean {
@@ -340,7 +347,7 @@ async function startServer(): Promise<void> {
     res.sendFile(resolvedPath);
   });
 
-  // 3. Real-time YouTube Subscription Verification & E2EE WiFi Password Reveal
+  // 3. Email Verification & E2EE WiFi Password Reveal
   app.post('/api/portal/verify-subscribe', async (req, res) => {
     const ipAddress = getClientIp(req);
     const userAgent = sanitizeText(req.headers['user-agent'], 220) || 'Unknown Browser';
@@ -364,6 +371,7 @@ async function startServer(): Promise<void> {
     let decrypted: {
       deviceId?: string;
       deviceName?: string;
+      email?: string;
       youtubeInput?: string;
       confirmedSubscribeClick?: boolean;
     };
@@ -384,23 +392,23 @@ async function startServer(): Promise<void> {
 
     const deviceId = sanitizeText(decrypted.deviceId, 80) || `dev-${ipAddress}`;
     const deviceName = sanitizeText(decrypted.deviceName, 80) || 'Perangkat Jamaah';
-    const youtubeInput = sanitizeText(decrypted.youtubeInput, 180);
+    const emailInput = sanitizeText(decrypted.email ?? decrypted.youtubeInput, 180).toLowerCase();
 
     // Check suspicious input injection patterns
-    if (hasSuspiciousInputPattern(youtubeInput) || hasSuspiciousInputPattern(deviceName)) {
+    if (hasSuspiciousInputPattern(emailInput) || hasSuspiciousInputPattern(deviceName)) {
       insertDeviceLog({
         deviceId,
         deviceName,
         userAgent,
         ipAddress,
-        youtubeInput: youtubeInput.slice(0, 80),
+        youtubeInput: emailInput.slice(0, 80),
         youtubeChannelId: null,
         youtubeChannelTitle: null,
-        verificationMethod: 'youtube_api_key',
+        verificationMethod: 'email_verification',
         e2eeVerified: true,
         e2eeFingerprint: session.fingerprint,
         status: 'suspicious',
-        reason: 'Pola input mencurigakan terdeteksi pada formulir verifikasi.',
+        reason: 'Pola input mencurigakan terdeteksi pada formulir verifikasi email.',
       });
       insertSecurityAlert({
         alertType: 'invalid_input',
@@ -428,10 +436,10 @@ async function startServer(): Promise<void> {
         deviceName,
         userAgent,
         ipAddress,
-        youtubeInput,
+        youtubeInput: emailInput,
         youtubeChannelId: null,
         youtubeChannelTitle: null,
-        verificationMethod: 'youtube_api_key',
+        verificationMethod: 'email_verification',
         e2eeVerified: true,
         e2eeFingerprint: session.fingerprint,
         status: 'blocked',
@@ -463,10 +471,10 @@ async function startServer(): Promise<void> {
         deviceName,
         userAgent,
         ipAddress,
-        youtubeInput,
+        youtubeInput: emailInput,
         youtubeChannelId: null,
         youtubeChannelTitle: null,
-        verificationMethod: 'youtube_api_key',
+        verificationMethod: 'email_verification',
         e2eeVerified: true,
         e2eeFingerprint: session.fingerprint,
         status: 'suspicious',
@@ -483,109 +491,90 @@ async function startServer(): Promise<void> {
       return;
     }
 
-    if (!youtubeInput) {
+    if (!isValidEmail(emailInput)) {
+      insertDeviceLog({
+        deviceId,
+        deviceName,
+        userAgent,
+        ipAddress,
+        youtubeInput: emailInput || '-',
+        youtubeChannelId: null,
+        youtubeChannelTitle: emailInput || null,
+        verificationMethod: 'email_verification',
+        e2eeVerified: true,
+        e2eeFingerprint: session.fingerprint,
+        status: 'denied',
+        reason: 'Format alamat email tidak valid.',
+      });
+      recordFailedAttempt(deviceId, ipAddress, 'invalid_email');
+      recordTrafficPoint({ verifiedDelta: 0, blockedDelta: 0, bandwidthMbDelta: 0.05 });
+
       const encryptedResponse = encryptEnvelope(session, {
         verified: false,
-        outcome: 'channel_not_found',
-        message: 'Masukkan @handle YouTube atau tautan profil kanal Anda terlebih dahulu.',
+        outcome: 'invalid_email',
+        message: 'Masukkan alamat email yang valid (contoh: nama@gmail.com).',
       });
       res.status(400).json(encryptedResponse);
       return;
     }
 
     const settings = getPortalSettings();
-    const check = await verifyYouTubeSubscription({
-      userInput: youtubeInput,
-      masjidChannelId: settings.youtube_channel_id,
-      masjidHandle: settings.youtube_handle,
-      sandboxMode: settings.sandbox_mode === 1,
-    });
-
-    if (check.outcome === 'verified') {
-      const log = insertDeviceLog({
-        deviceId,
-        deviceName,
-        userAgent,
-        ipAddress,
-        youtubeInput,
-        youtubeChannelId: check.userChannelId,
-        youtubeChannelTitle: check.userChannelTitle,
-        verificationMethod: check.verificationMethod,
-        e2eeVerified: true,
-        e2eeFingerprint: session.fingerprint,
-        status: 'granted',
-        reason: check.message,
-        trafficKb: 48,
-      });
-
-      const wifiSession = upsertActiveWifiSession({
-        deviceId,
-        deviceName,
-        ipAddress,
-        youtubeChannelTitle: check.userChannelTitle,
-        quotaLimitMb: settings.wifi_quota_mb,
-        sessionLimitMinutes: settings.wifi_session_minutes,
-      });
-
-      const limitCheck = enforceSessionLimitsIfNeeded(wifiSession, settings);
-      if (limitCheck.exceeded && limitCheck.reason) {
-        const encryptedResponse = encryptEnvelope(session, {
-          verified: false,
-          outcome: 'blocked',
-          message: `Akses WiFi diputus: ${limitCheck.reason}`,
-        });
-        res.status(403).json(encryptedResponse);
-        return;
-      }
-
-      recordTrafficPoint({ verifiedDelta: 1, blockedDelta: 0, bandwidthMbDelta: 1.8 });
-
-      const wifiQrString = `WIFI:T:WPA;S:${settings.wifi_ssid};P:${settings.wifi_password};;`;
-      const encryptedResponse = encryptEnvelope(session, {
-        verified: true,
-        outcome: 'verified',
-        message: check.message,
-        verificationMethod: check.verificationMethod,
-        userChannelTitle: check.userChannelTitle,
-        ssid: settings.wifi_ssid,
-        wifiPassword: settings.wifi_password,
-        wifiQrString,
-        logId: log.id,
-        e2eeFingerprint: session.fingerprint,
-        quotaLimitMb: settings.wifi_quota_mb,
-        sessionLimitMinutes: settings.wifi_session_minutes,
-        usedKb: wifiSession.used_kb,
-        startedAt: wifiSession.started_at,
-      });
-
-      res.json(encryptedResponse);
-      return;
-    }
-
-    // Verification not granted
-    insertDeviceLog({
+    const log = insertDeviceLog({
       deviceId,
       deviceName,
       userAgent,
       ipAddress,
-      youtubeInput,
-      youtubeChannelId: check.userChannelId,
-      youtubeChannelTitle: check.userChannelTitle,
-      verificationMethod: check.verificationMethod,
+      youtubeInput: emailInput,
+      youtubeChannelId: null,
+      youtubeChannelTitle: emailInput,
+      verificationMethod: 'email_verification',
       e2eeVerified: true,
       e2eeFingerprint: session.fingerprint,
-      status: 'denied',
-      reason: check.message,
+      status: 'granted',
+      reason: 'Verifikasi email jamaah berhasil.',
+      trafficKb: 48,
     });
-    recordFailedAttempt(deviceId, ipAddress, check.outcome);
-    recordTrafficPoint({ verifiedDelta: 0, blockedDelta: 0, bandwidthMbDelta: 0.05 });
 
-    const encryptedResponse = encryptEnvelope(session, {
-      verified: false,
-      outcome: check.outcome,
-      message: check.message,
-      userChannelTitle: check.userChannelTitle,
+    const wifiSession = upsertActiveWifiSession({
+      deviceId,
+      deviceName,
+      ipAddress,
+      youtubeChannelTitle: emailInput,
+      quotaLimitMb: settings.wifi_quota_mb,
+      sessionLimitMinutes: settings.wifi_session_minutes,
     });
+
+    const limitCheck = enforceSessionLimitsIfNeeded(wifiSession, settings);
+    if (limitCheck.exceeded && limitCheck.reason) {
+      const encryptedResponse = encryptEnvelope(session, {
+        verified: false,
+        outcome: 'blocked',
+        message: `Akses WiFi diputus: ${limitCheck.reason}`,
+      });
+      res.status(403).json(encryptedResponse);
+      return;
+    }
+
+    recordTrafficPoint({ verifiedDelta: 1, blockedDelta: 0, bandwidthMbDelta: 1.8 });
+
+    const wifiQrString = `WIFI:T:WPA;S:${settings.wifi_ssid};P:${settings.wifi_password};;`;
+    const encryptedResponse = encryptEnvelope(session, {
+      verified: true,
+      outcome: 'verified',
+      message: 'Email terverifikasi. Password WiFi siap digunakan.',
+      verificationMethod: 'email_verification',
+      userChannelTitle: emailInput,
+      ssid: settings.wifi_ssid,
+      wifiPassword: settings.wifi_password,
+      wifiQrString,
+      logId: log.id,
+      e2eeFingerprint: session.fingerprint,
+      quotaLimitMb: settings.wifi_quota_mb,
+      sessionLimitMinutes: settings.wifi_session_minutes,
+      usedKb: wifiSession.used_kb,
+      startedAt: wifiSession.started_at,
+    });
+
     res.json(encryptedResponse);
   });
 
@@ -886,6 +875,36 @@ async function startServer(): Promise<void> {
     const changes = unblockDevice(deviceId);
     resetWifiSession(deviceId, settings.wifi_quota_mb, settings.wifi_session_minutes);
     res.json({ ok: true, unblockedCount: changes });
+  });
+
+  app.delete('/api/admin/logs/:id', requireAdminAuth, (req, res) => {
+    const id = Number(req.params.id);
+    if (!Number.isInteger(id) || id <= 0) {
+      res.status(400).json({ error: 'ID log tidak valid.' });
+      return;
+    }
+    const deleted = deleteDeviceLogById(id);
+    if (!deleted) {
+      res.status(404).json({ error: 'Data log tidak ditemukan.' });
+      return;
+    }
+    res.json({ ok: true });
+  });
+
+  app.delete('/api/admin/users/:deviceId', requireAdminAuth, (req, res) => {
+    const rawDeviceId = typeof req.params.deviceId === 'string' ? req.params.deviceId : '';
+    const deviceId = sanitizeText(rawDeviceId, 80);
+    if (!deviceId) {
+      res.status(400).json({ error: 'ID perangkat wajib diisi.' });
+      return;
+    }
+    const result = deleteUserDeviceData(deviceId);
+    res.json({ ok: true, ...result });
+  });
+
+  app.post('/api/admin/users/clear-history', requireAdminAuth, (_req, res) => {
+    const result = clearAllUserDeviceData();
+    res.json({ ok: true, ...result });
   });
 
   app.post('/api/admin/alerts/:id/resolve', requireAdminAuth, (req, res) => {
